@@ -9,12 +9,13 @@ description = "Schema-governed decomposed-goal artifact and MCP tools for DAG-aw
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+  "jsonschema>=4.20.0",
   "mcp>=1.0.0"
 ]
 
 [project.scripts]
 decomposed-goal-mcp = "decomposed_goal_mcp_server:main"
+decomposed-goal-eval = "decomposed_goal_eval:main"
 
 [tool.setuptools]
-py-modules = ["decomposed_goal_mcp_server"]
-
+py-modules = ["decomposed_goal_mcp_server", "decomposed_goal_eval"]

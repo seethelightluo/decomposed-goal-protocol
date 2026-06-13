@@ -1,0 +1,3 @@
+{"goal_id":"goal1-1","tool_name":"fetch_webpage","arguments":{"url":"https://example.test/page"}}
+{"goal_id":"goal2-2","tool_name":"maps_geocode","arguments":{"address":"example place"}}
+{"goal_id":"goal2-2","tool_name":"maps_elevation","arguments":{"locations":[{"latitude":0,"longitude":0}]}}

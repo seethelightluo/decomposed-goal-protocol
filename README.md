@@ -105,7 +105,26 @@ The backend validates:
 
 The JSON Schema validates structure; the Python backend performs cross-reference checks that JSON Schema alone cannot express cleanly.
 
+## Evaluation
+
+The repository also includes a transport-neutral evaluator:
+
+```bash
+decomposed-goal-eval examples/decomposed_goal.example.json --pretty
+decomposed-goal-eval examples/decomposed_goal.example.json \
+  --action-log examples/action_log.example.jsonl --pretty
+```
+
+It reports these metrics:
+
+- `schema_valid`: JSON Schema plus backend semantic validation passed
+- `dependency_closed`: all dependencies and carry/export references are known and layer-valid
+- `revision_history_valid`: revision history is contiguous from `1..revision`
+- `checkpoint_evidence`: completed goals have evidence, tool calls, or output
+- `plan_action_consistency`: recorded artifact tool calls match an optional external JSONL action log
+
+`plan_action_consistency` is marked `not_applicable` when no action log is supplied.
+
 ## Benchmark Adapter Notes
 
 See `docs/benchmark_adapter_notes.md` for AAR, OdysseyBench, and tau2-bench integration notes.
-
