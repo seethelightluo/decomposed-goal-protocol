@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "decomposed-goal-protocol"
+version = "0.1.0"
+description = "Schema-governed decomposed-goal artifact and MCP tools for DAG-aware agents."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "mcp>=1.0.0"
+]
+
+[project.scripts]
+decomposed-goal-mcp = "decomposed_goal_mcp_server:main"
+
+[tool.setuptools]
+py-modules = ["decomposed_goal_mcp_server"]
+

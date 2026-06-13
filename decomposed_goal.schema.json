@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/seethelightluo/decomposed-goal-protocol/main/decomposed_goal.schema.json",
+  "title": "Decomposed Goal Artifact",
+  "description": "A schema-governed DAG planning artifact maintained by an agent while solving a benchmark task.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "artifact_type",
+    "sample_id",
+    "state",
+    "revision",
+    "revision_history",
+    "layers",
+    "final"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "decomposed-goal-v1"
+    },
+    "artifact_type": {
+      "const": "decomposed_goal"
+    },
+    "sample_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "benchmark": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "instruction_path": {
+          "type": "string"
+        },
+        "run_dir": {
+          "type": "string"
+        }
+      }
+    },
+    "state": {
+      "enum": [
+        "planning",
+        "running",
+        "submitted",
+        "failed"
+      ]
+    },
+    "dependency_rule": {
+      "type": "string",
+      "default": "each layer depends on exported outputs from earlier layers unless explicit dependencies are set"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "revision_history": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/revision_entry"
+      }
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/layer"
+      }
+    },
+    "final": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "answer",
+        "confidence",
+        "notes"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "submitted",
+            "failed"
+          ]
+        },
+        "answer": {},
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence_goal_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "submitted_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "revision_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "reason",
+        "changed_at",
+        "changes"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changed_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "layer",
+        "goals",
+        "carry_forward",
+        "exports_to_next_layer"
+      ],
+      "properties": {
+        "layer": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "goals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/goal"
+          }
+        },
+        "carry_forward": {
+          "type": "array",
+          "description": "Earlier-layer goal IDs carried into this layer so they can be exported to the next layer without implying they depend on intermediate layers.",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "exports_to_next_layer": {
+          "type": "array",
+          "description": "Goal IDs made available to the next layer. May include this layer's goals plus carry_forward goals from earlier layers.",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "content",
+        "depends_on",
+        "status",
+        "evidence",
+        "tool_calls",
+        "output",
+        "confidence",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^goal[0-9]+-[0-9]+$"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1
+        },
+        "depends_on": {
+          "type": "array",
+          "description": "Explicit goal IDs from earlier layers required by this goal. Same-layer and future-layer dependencies are invalid.",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "in_progress",
+            "done",
+            "blocked",
+            "revised",
+            "skipped"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "tool_calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tool_call"
+          }
+        },
+        "output": {},
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "notes": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "summary"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "value": {},
+        "timestamp": {
+          "type": "string"
+        }
+      }
+    },
+    "tool_call": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "tool_name"
+      ],
+      "properties": {
+        "tool_name": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "result_summary": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "timestamp": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

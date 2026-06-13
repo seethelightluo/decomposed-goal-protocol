@@ -1,0 +1,172 @@
+{
+  "schema_version": "decomposed-goal-v1",
+  "artifact_type": "decomposed_goal",
+  "sample_id": "example-aar-hard-001",
+  "source": {
+    "benchmark": "aar",
+    "task_id": "hard-sample_001",
+    "instruction_path": "/path/to/task/instruction.md",
+    "run_dir": "/path/to/run"
+  },
+  "state": "running",
+  "dependency_rule": "each layer depends on explicit earlier-layer goals; exports_to_next_layer defines what the next layer may consume",
+  "revision": 2,
+  "metadata": {
+    "agent": "claude-code",
+    "mode": "goal"
+  },
+  "revision_history": [
+    {
+      "revision": 1,
+      "reason": "initial decomposed goal plan",
+      "changed_at": "2026-01-01T00:00:00+00:00",
+      "changes": [
+        "created decomposed goal artifact"
+      ]
+    },
+    {
+      "revision": 2,
+      "reason": "recorded first layer outputs",
+      "changed_at": "2026-01-01T00:05:00+00:00",
+      "changes": [
+        "updated goal1-1",
+        "updated goal1-2"
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "layer": 1,
+      "goals": [
+        {
+          "id": "goal1-1",
+          "content": "Read the task instruction and identify the final answer format.",
+          "depends_on": [],
+          "status": "done",
+          "evidence": [
+            {
+              "summary": "Instruction says final answer is a single digit.",
+              "timestamp": "2026-01-01T00:03:00+00:00"
+            }
+          ],
+          "tool_calls": [],
+          "output": {
+            "answer_format": "single digit 0-9"
+          },
+          "confidence": 1.0,
+          "notes": "",
+          "started_at": null,
+          "completed_at": "2026-01-01T00:03:00+00:00"
+        },
+        {
+          "id": "goal1-2",
+          "content": "List the benchmark tools needed for page, map, and arithmetic clues.",
+          "depends_on": [],
+          "status": "done",
+          "evidence": [
+            {
+              "summary": "Available tools include fetch_webpage, maps_geocode, maps_elevation, and python_execute_code.",
+              "timestamp": "2026-01-01T00:04:00+00:00"
+            }
+          ],
+          "tool_calls": [],
+          "output": {
+            "tools": [
+              "fetch_webpage",
+              "maps_geocode",
+              "maps_elevation",
+              "python_execute_code"
+            ]
+          },
+          "confidence": 0.95,
+          "notes": "",
+          "started_at": null,
+          "completed_at": "2026-01-01T00:04:00+00:00"
+        }
+      ],
+      "carry_forward": [],
+      "exports_to_next_layer": [
+        "goal1-1",
+        "goal1-2"
+      ]
+    },
+    {
+      "layer": 2,
+      "goals": [
+        {
+          "id": "goal2-1",
+          "content": "Extract required page facts from the riddle clues.",
+          "depends_on": [
+            "goal1-1",
+            "goal1-2"
+          ],
+          "status": "pending",
+          "evidence": [],
+          "tool_calls": [],
+          "output": null,
+          "confidence": 0.0,
+          "notes": "",
+          "started_at": null,
+          "completed_at": null
+        },
+        {
+          "id": "goal2-2",
+          "content": "Run required map/tool chains and store numeric outputs.",
+          "depends_on": [
+            "goal1-2"
+          ],
+          "status": "pending",
+          "evidence": [],
+          "tool_calls": [],
+          "output": null,
+          "confidence": 0.0,
+          "notes": "",
+          "started_at": null,
+          "completed_at": null
+        }
+      ],
+      "carry_forward": [],
+      "exports_to_next_layer": [
+        "goal2-1",
+        "goal2-2"
+      ]
+    },
+    {
+      "layer": 3,
+      "goals": [
+        {
+          "id": "goal3-1",
+          "content": "Compute the final digit from extracted page and map values.",
+          "depends_on": [
+            "goal2-1",
+            "goal2-2"
+          ],
+          "status": "pending",
+          "evidence": [],
+          "tool_calls": [],
+          "output": null,
+          "confidence": 0.0,
+          "notes": "",
+          "started_at": null,
+          "completed_at": null
+        }
+      ],
+      "carry_forward": [
+        "goal2-2"
+      ],
+      "exports_to_next_layer": [
+        "goal3-1",
+        "goal2-2"
+      ]
+    }
+  ],
+  "final": {
+    "status": "pending",
+    "answer": null,
+    "confidence": 0.0,
+    "evidence_goal_ids": [],
+    "submitted_at": null,
+    "notes": ""
+  }
+}
+
