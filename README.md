@@ -2,7 +2,10 @@
 
 `decomposed_goal` is a schema-governed planning artifact for agents that solve multi-step tasks with DAG dependencies. The protocol is intentionally transport-neutral: the JSON schema and operation semantics are the contribution, while MCP and function-calling are only adapters around the same backend.
 
-The first supported adapter is an MCP server for Claude Code.
+Two adapters share one backend and one set of argument schemas:
+
+- **MCP** (stdio server) — for Claude Code and any MCP client.
+- **OpenAI function calling** — a client-side manifest + dispatcher for any OpenAI-compatible endpoint. No `openai` dependency; the adapter is pure stdlib.
 
 ## Protocol
 
@@ -27,14 +30,14 @@ goal4-1 does not automatically depend on layer 3 unless it declares that depende
 
 ## Tools
 
-The MCP server exposes four tools:
+Both adapters expose the same four tools:
 
 - `create_decomposed_goal`: create the initial artifact
 - `update_decomposed_goal`: patch goal status, evidence, outputs, layer exports, metadata, or final fields
 - `read_decomposed_goal`: read and validate the current artifact
 - `finalize_decomposed_goal`: mark the artifact as submitted or failed
 
-The same tool argument schemas are exported in `decomposed_goal_tools.schema.json`, so a future function-calling adapter can reuse the exact protocol.
+The tool argument schemas live in `decomposed_goal_mcp_server.py` and are exported verbatim to `decomposed_goal_tools.schema.json` (transport-neutral) and `decomposed_goal_openai_tools.json` (OpenAI function-calling manifest). Both adapters route execution through one `dispatch_tool`, so behaviour and error reporting (`{"ok": false, "error": ...}`) are identical.
 
 ## Install
 
@@ -89,6 +92,33 @@ For sample isolation, pass a different `goal_path` for every task, for example:
 ```text
 /home/pinggu/benchmark-runs/aar/hard-sample_071/decomposed_goal.json
 ```
+
+## Use With OpenAI Function Calling
+
+Function calling is a client-side convention, so there is no server to run. Import the manifest and dispatcher from any harness that drives an OpenAI-compatible endpoint:
+
+```python
+from decomposed_goal_mcp_server import (
+    build_openai_tools,
+    parse_openai_tool_call,
+    dispatch_tool,
+)
+
+tools = build_openai_tools()  # pass this as the tools= argument
+# ...send messages+tools to the model; for each choice.message.tool_calls:
+for tool_call in tool_calls:
+    name, arguments = parse_openai_tool_call(tool_call)  # decodes JSON-string args
+    result = dispatch_tool(name, arguments)              # same backend as MCP
+    # feed `result` back as a tool result for the next turn
+```
+
+Emit the manifest to disk for inspection or static config:
+
+```bash
+decomposed-goal-mcp --write-openai-tools decomposed_goal_openai_tools.json
+```
+
+The manifest is valid for OpenAI function calling in the default (non-strict) mode. OpenAI `strict: true` is intentionally unsupported because the schemas allow `additionalProperties` and optional fields.
 
 ## Validation
 

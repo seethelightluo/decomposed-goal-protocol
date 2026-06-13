@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "decomposed-goal-protocol"
 version = "0.1.0"
-description = "Schema-governed decomposed-goal artifact and MCP tools for DAG-aware agents."
+description = "Schema-governed decomposed-goal artifact with MCP and OpenAI function-calling tools for DAG-aware agents."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

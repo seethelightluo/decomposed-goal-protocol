@@ -1,0 +1,291 @@
+{
+  "schema_version": "decomposed-goal-v1",
+  "strict": false,
+  "tools": [
+    {
+      "function": {
+        "description": "Create a schema-governed decomposed-goal artifact and write it to goal_path.",
+        "name": "create_decomposed_goal",
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "dependency_rule": {
+              "type": "string"
+            },
+            "goal_path": {
+              "description": "Absolute or relative path where decomposed_goal.json should be written.",
+              "type": "string"
+            },
+            "layers": {
+              "description": "Layer list. Goals can omit evidence/tool_calls/output/confidence/notes; defaults are filled.",
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "metadata": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "overwrite": {
+              "default": false,
+              "type": "boolean"
+            },
+            "reason": {
+              "default": "initial decomposed goal plan",
+              "type": "string"
+            },
+            "sample_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "source": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "state": {
+              "default": "planning",
+              "enum": [
+                "failed",
+                "planning",
+                "running",
+                "submitted"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "goal_path",
+            "sample_id",
+            "layers"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Patch goal states, evidence, outputs, dependencies, layers, metadata, or final fields. Every call appends a revision_history entry.",
+        "name": "update_decomposed_goal",
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "add_goals": {
+              "description": "New goals with a required layer field.",
+              "items": {
+                "additionalProperties": true,
+                "required": [
+                  "layer",
+                  "id",
+                  "content"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "final": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "goal_path": {
+              "type": "string"
+            },
+            "goal_updates": {
+              "items": {
+                "additionalProperties": true,
+                "properties": {
+                  "completed_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "confidence": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "depends_on": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "evidence": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "output": {},
+                  "started_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "enum": [
+                      "blocked",
+                      "done",
+                      "in_progress",
+                      "pending",
+                      "revised",
+                      "skipped"
+                    ],
+                    "type": "string"
+                  },
+                  "tool_calls": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "layer_updates": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "carry_forward": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "exports_to_next_layer": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "layer": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "layer"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "metadata_patch": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "reason": {
+              "default": "updated decomposed goal",
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "failed",
+                "planning",
+                "running",
+                "submitted"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "goal_path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Read and validate the current decomposed-goal artifact at goal_path.",
+        "name": "read_decomposed_goal",
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "goal_path": {
+              "type": "string"
+            },
+            "include_validation": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "goal_path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Finalize the decomposed-goal artifact as submitted or failed and stamp submitted_at. Implemented as a constrained update_decomposed_goal.",
+        "name": "finalize_decomposed_goal",
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "answer": {},
+            "confidence": {
+              "default": 1.0,
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "evidence_goal_ids": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "goal_path": {
+              "type": "string"
+            },
+            "notes": {
+              "default": "",
+              "type": "string"
+            },
+            "reason": {
+              "default": "finalized decomposed goal",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "submitted",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "goal_path",
+            "status"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ],
+  "transport": "openai-function-calling"
+}

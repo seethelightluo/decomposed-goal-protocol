@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""MCP tools for a schema-governed decomposed-goal artifact.
+"""Dual-protocol tools for a schema-governed decomposed-goal artifact.
 
 The protocol is intentionally transport-neutral. The functions in this file are
-the backend implementation; MCP is only the first adapter for Claude Code. A
-future function-calling adapter should reuse the same argument schemas and
-backend functions rather than defining a second protocol.
+the backend implementation, exposed through two adapters that share the same
+argument schemas and backend functions:
+
+* **MCP** (stdio server) -- consumed by Claude Code via ``--stdio``.
+* **OpenAI function calling** -- a client-side convention, not a server. Any
+  harness driving an OpenAI-compatible endpoint imports
+  :func:`build_openai_tools` for the manifest and :func:`dispatch_tool` to
+  execute the model's tool calls. No ``openai`` dependency is required: the
+  adapter is pure stdlib, mirroring how MCP is only one adapter rather than the
+  protocol itself.
+
+Both adapters route through :func:`dispatch_tool`, so behaviour and error
+reporting (``{"ok": False, "error": ...}``) are identical across transports.
 """
 
 from __future__ import annotations
@@ -138,6 +148,26 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     "update_decomposed_goal": UPDATE_SCHEMA,
     "read_decomposed_goal": READ_SCHEMA,
     "finalize_decomposed_goal": FINALIZE_SCHEMA,
+}
+
+# Single source of truth for tool descriptions. Both adapters (MCP
+# ``list_tools`` and the OpenAI function manifest) read from here so the two
+# protocols cannot drift.
+TOOL_DESCRIPTIONS: dict[str, str] = {
+    "create_decomposed_goal": (
+        "Create a schema-governed decomposed-goal artifact and write it to goal_path."
+    ),
+    "update_decomposed_goal": (
+        "Patch goal states, evidence, outputs, dependencies, layers, metadata, "
+        "or final fields. Every call appends a revision_history entry."
+    ),
+    "read_decomposed_goal": (
+        "Read and validate the current decomposed-goal artifact at goal_path."
+    ),
+    "finalize_decomposed_goal": (
+        "Finalize the decomposed-goal artifact as submitted or failed and stamp "
+        "submitted_at. Implemented as a constrained update_decomposed_goal."
+    ),
 }
 
 
@@ -538,6 +568,92 @@ BACKEND_TOOLS = {
 }
 
 
+def dispatch_tool(name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+    """Execute a decomposed-goal tool by name.
+
+    Shared by the MCP adapter and any function-calling harness (OpenAI or
+    otherwise). Returns the backend's result dict on success and
+    ``{"ok": False, "error": "..."}`` on failure instead of raising, so either
+    transport can hand the message straight back to the model. Unknown tool
+    names also list the available tools to help the model self-correct.
+    """
+    if name not in BACKEND_TOOLS:
+        return {
+            "ok": False,
+            "error": f"unknown tool: {name}",
+            "available_tools": sorted(BACKEND_TOOLS),
+        }
+    try:
+        return BACKEND_TOOLS[name](arguments or {})
+    except Exception as exc:  # noqa: BLE001 -- surface message to the model
+        return {"ok": False, "error": str(exc)}
+
+
+# --------------------------------------------------------------------------- #
+# OpenAI function-calling adapter (client-side; no server, no openai import). #
+# --------------------------------------------------------------------------- #
+
+
+def build_openai_tools() -> list[dict[str, Any]]:
+    """Build the OpenAI function-calling tool manifest.
+
+    Each entry is ``{"type": "function", "function": {name, description,
+    parameters}}`` where ``parameters`` is exactly the JSON Schema used by the
+    MCP ``inputSchema`` -- the two protocols share one schema source. The
+    manifest is valid for OpenAI function calling in the default (non-strict)
+    mode. OpenAI ``strict: true`` is intentionally unsupported because the
+    schemas allow ``additionalProperties`` and optional fields; flip those off
+    (and add all keys to ``required``) before enabling strict mode.
+    """
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": name,
+                "description": TOOL_DESCRIPTIONS.get(name, ""),
+                "parameters": schema,
+            },
+        }
+        for name, schema in TOOL_SCHEMAS.items()
+    ]
+
+
+def parse_openai_arguments(raw: Any) -> dict[str, Any]:
+    """Decode an OpenAI ``tool_call.arguments`` value into a dict.
+
+    OpenAI returns arguments as a JSON string; some compatible endpoints and
+    the Anthropic shape already hand back a dict. Accept either (and empty/null
+    as ``{}``).
+    """
+    if raw is None:
+        return {}
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return {}
+        return json.loads(text)
+    raise ValueError(f"unsupported arguments type: {type(raw).__name__}")
+
+
+def parse_openai_tool_call(tool_call: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Extract ``(name, arguments)`` from a single OpenAI tool_call entry.
+
+    Accepts the canonical OpenAI shape (``function.name`` /
+    ``function.arguments``) and the flatter ``{"name", "arguments"}`` shape
+    some compatible servers emit.
+    """
+    if not isinstance(tool_call, dict):
+        raise ValueError("tool_call must be an object")
+    nested = tool_call.get("function")
+    source = nested if isinstance(nested, dict) else tool_call
+    name = source.get("name")
+    if not isinstance(name, str) or not name:
+        raise ValueError("tool_call.name is required")
+    return name, parse_openai_arguments(source.get("arguments"))
+
+
 def _json_result(payload: dict[str, Any]) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
 
@@ -576,12 +692,9 @@ async def run_stdio() -> None:
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextContent]:
-        if name not in BACKEND_TOOLS:
-            raise ValueError(f"unknown tool: {name}")
-        try:
-            payload = BACKEND_TOOLS[name](arguments or {})
-        except Exception as exc:
-            payload = {"ok": False, "error": str(exc)}
+        # Routes through the same dispatch_tool the OpenAI adapter uses, so MCP
+        # and function calling share one error/reporting contract.
+        payload = dispatch_tool(name, arguments)
         return [types.TextContent(type="text", text=_json_result(payload))]
 
     async with stdio_server() as streams:
@@ -593,6 +706,16 @@ def _write_tool_schemas(path: Path) -> None:
         "schema_version": SCHEMA_VERSION,
         "transport": "neutral-tool-schemas",
         "tools": TOOL_SCHEMAS,
+    }
+    _atomic_write_json(path, payload)
+
+
+def _write_openai_tools(path: Path) -> None:
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "transport": "openai-function-calling",
+        "strict": False,
+        "tools": build_openai_tools(),
     }
     _atomic_write_json(path, payload)
 
@@ -647,23 +770,79 @@ def _self_test(tmp_dir: Path) -> None:
     assert finalized["ok"], finalized
     read_back = read_decomposed_goal({"goal_path": str(goal_path)})
     assert read_back["ok"], read_back
-    print(_json_result({"ok": True, "goal_path": str(goal_path), "revision": read_back["revision"]}))
+
+    # ---- OpenAI function-calling adapter path (no API key needed) ----
+    tools = build_openai_tools()
+    assert len(tools) == len(TOOL_SCHEMAS), tools
+    for entry in tools:
+        assert entry["type"] == "function"
+        fn = entry["function"]
+        assert fn["name"] in BACKEND_TOOLS
+        assert fn["description"], f"missing description for {fn['name']}"
+        assert fn["parameters"]["type"] == "object"
+
+    # parse_openai_arguments accepts None, dicts, and JSON strings.
+    assert parse_openai_arguments(None) == {}
+    assert parse_openai_arguments({"goal_path": "x"}) == {"goal_path": "x"}
+    assert parse_openai_arguments('{"goal_path": "x"}') == {"goal_path": "x"}
+
+    # A model-emitted tool call with stringified arguments dispatches through
+    # the same backend as MCP. Use a second goal_path so create does not refuse.
+    goal_path_2 = tmp_dir / "decomposed_goal_openai.json"
+    simulated_tool_call = {
+        "id": "call_openai_1",
+        "type": "function",
+        "function": {
+            "name": "create_decomposed_goal",
+            "arguments": json.dumps({
+                "goal_path": str(goal_path_2),
+                "sample_id": "openai-self-test",
+                "layers": [
+                    {
+                        "layer": 1,
+                        "goals": [{"id": "goal1-1", "content": "openai-path goal"}],
+                        "exports_to_next_layer": ["goal1-1"],
+                    },
+                ],
+            }),
+        },
+    }
+    name, openai_args = parse_openai_tool_call(simulated_tool_call)
+    assert name == "create_decomposed_goal"
+    created_via_openai = dispatch_tool(name, openai_args)
+    assert created_via_openai["ok"], created_via_openai
+    assert created_via_openai["goal_path"] == str(goal_path_2.resolve())
+
+    # Unknown tool names are reported, not raised, and list what is available.
+    unknown = dispatch_tool("does_not_exist", {})
+    assert unknown["ok"] is False and "available_tools" in unknown
+
+    print(_json_result({
+        "ok": True,
+        "mcp_goal_path": str(goal_path),
+        "mcp_revision": read_back["revision"],
+        "openai_goal_path": created_via_openai["goal_path"],
+        "openai_manifest_tools": [t["function"]["name"] for t in tools],
+    }))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stdio", action="store_true", help="Run the MCP stdio server.")
     parser.add_argument("--write-tool-schemas", type=Path, help="Write transport-neutral tool schemas to this JSON file.")
-    parser.add_argument("--self-test", type=Path, help="Run a backend self-test using the given temporary directory.")
+    parser.add_argument("--write-openai-tools", type=Path, help="Write the OpenAI function-calling manifest to this JSON file.")
+    parser.add_argument("--self-test", type=Path, help="Run a backend self-test (MCP + OpenAI adapter paths) using the given temporary directory.")
     args = parser.parse_args()
     if args.write_tool_schemas:
         _write_tool_schemas(args.write_tool_schemas)
+    if args.write_openai_tools:
+        _write_openai_tools(args.write_openai_tools)
     if args.self_test:
         args.self_test.mkdir(parents=True, exist_ok=True)
         _self_test(args.self_test)
     if args.stdio:
         asyncio.run(run_stdio())
-    if not (args.write_tool_schemas or args.self_test or args.stdio):
+    if not (args.write_tool_schemas or args.write_openai_tools or args.self_test or args.stdio):
         parser.print_help()
 
 
